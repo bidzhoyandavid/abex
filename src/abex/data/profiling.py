@@ -37,6 +37,10 @@ class MetricProfile:
         return self.n_groups == 2
 
 
+COUNT_MAX_UNIQUE = 50
+COUNT_MAX_VALUE = 100
+
+
 def _infer_kind(values: pd.Series) -> MetricKind:
     """Infer whether a metric is binary, count, or continuous.
 
@@ -49,14 +53,25 @@ def _infer_kind(values: pd.Series) -> MetricKind:
     -------
     {"binary", "count", "continuous"}
         "binary" if the only distinct values are a subset of {0, 1}; "count"
-        if all values are non-negative integers; "continuous" otherwise.
+        if all values are non-negative integers *and* the value range is small
+        enough to be a tally; "continuous" otherwise.
+
+    Notes
+    -----
+    Integer-valuedness alone is not enough to call a metric a count. Revenue in
+    whole roubles is integer-valued too, and treating it as a count both picks
+    the wrong test in `selector.rules` and suppresses its outlier diagnostics.
+    A real count ("how many rentals") lives in a small range; anything spread
+    over thousands of distinct values is a continuous quantity that happens to
+    be rounded.
     """
     non_null = values.dropna()
     unique_vals = set(non_null.unique().tolist())
     if unique_vals <= {0, 1}:
         return "binary"
     is_nonneg_integer_valued = (non_null >= 0).all() and np.allclose(non_null, non_null.round())
-    if is_nonneg_integer_valued:
+    is_small_range = len(unique_vals) <= COUNT_MAX_UNIQUE or float(non_null.max()) <= COUNT_MAX_VALUE
+    if is_nonneg_integer_valued and is_small_range:
         return "count"
     return "continuous"
 
@@ -138,7 +153,9 @@ def profile_metric(
     kind = _infer_kind(values)
     skewness = float(sps.skew(values)) if len(values) > 2 else 0.0
     excess_kurtosis = float(sps.kurtosis(values)) if len(values) > 2 else 0.0
-    outlier_share = _outlier_share_iqr(values) if kind == "continuous" else 0.0
+    # Counts have tails too — an overdispersed count needs the same review as a
+    # skewed continuous metric. Only a 0/1 metric has nothing to diagnose.
+    outlier_share = _outlier_share_iqr(values) if kind != "binary" else 0.0
     zero_share = float((values == 0).mean()) if len(values) else 0.0
 
     return MetricProfile(
