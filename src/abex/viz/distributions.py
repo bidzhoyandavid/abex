@@ -155,12 +155,16 @@ def plot_distribution(
         if show_mean and len(values):
             # Подписи разносятся по вертикали: у близких средних они иначе
             # печатаются друг поверх друга и не читаются вовсе.
+            mean_value = float(np.mean(values))
+            # Само значение, не только имя группы: когда эффект мал относительно
+            # разброса оси, линии средних визуально сливаются и без цифры
+            # разницу между группами по графику не проверить.
             figure.add_vline(
-                x=float(np.mean(values)),
+                x=mean_value,
                 line_dash="dash",
                 line_color=color,
                 line_width=1.5,
-                annotation_text=f"среднее {name}",
+                annotation_text=f"среднее {name}: {mean_value:.4g}",
                 annotation_position="top right",
                 annotation_font={"size": 11, "color": color},
                 annotation_yshift=-16 * index,
