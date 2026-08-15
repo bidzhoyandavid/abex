@@ -59,7 +59,7 @@ REGISTRY: dict[str, MethodSpec] = {
     ),
     "z_test_proportions": MethodSpec(
         name="z_test_proportions",
-        fn=frequentist.z_test_proportions,
+        fn=frequentist.z_test_proportions_from_series,
         applicable_kinds=("binary",),
         min_group_size=30,
         max_n_groups=2,

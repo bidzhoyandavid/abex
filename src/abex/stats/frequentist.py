@@ -136,6 +136,42 @@ def z_test_proportions(
     )
 
 
+def z_test_proportions_from_series(control: pd.Series, treatment: pd.Series) -> TestResult:
+    """Series-based wrapper around `z_test_proportions` for binary (0/1) metrics.
+
+    Exists so the selector's uniform `fn(control, treatment)` calling
+    convention (see `abex.selector.registry`) works for proportions too —
+    `z_test_proportions` itself takes success/n counts, not raw series.
+
+    Parameters
+    ----------
+    control : pd.Series
+        Control-group binary (0/1) observations. Null values are dropped.
+    treatment : pd.Series
+        Treatment-group binary (0/1) observations. Null values are dropped.
+
+    Returns
+    -------
+    TestResult
+        Same as `z_test_proportions`.
+
+    Raises
+    ------
+    TypeError
+        If `control`/`treatment` is not a pandas Series.
+    """
+    _check_series("control", control)
+    _check_series("treatment", treatment)
+    control = control.dropna()
+    treatment = treatment.dropna()
+    return z_test_proportions(
+        control_successes=int(control.sum()),
+        control_n=len(control),
+        treatment_successes=int(treatment.sum()),
+        treatment_n=len(treatment),
+    )
+
+
 def chi2_test(contingency_table: pd.DataFrame | np.ndarray) -> TestResult:
     """Chi-square test of independence for categorical outcomes across groups.
 
