@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats as sps
 
+from abex.stats import _permute
+
 
 @dataclass
 class TestResult:
@@ -355,4 +357,100 @@ def anova_oneway(*groups: pd.Series) -> TestResult:
         p_value=float(p),
         n_control=sum(len(g) for g in clean_groups),
         n_treatment=len(clean_groups),
+    )
+
+
+# Enough to resolve a p-value around 0.05 to roughly ±0.4pp, which is finer
+# than the decision it feeds.
+DEFAULT_PERMUTATIONS = 10_000
+
+
+def studentized_permutation_test(
+    control: pd.Series,
+    treatment: pd.Series,
+    n_permutations: int = DEFAULT_PERMUTATIONS,
+    random_state: int = 0,
+) -> TestResult:
+    """Permutation test on the Welch statistic — a mean comparison that keeps
+    its error rate when the analytic one does not.
+
+    Same question as `t_test` and the same statistic; only the reference
+    distribution changes. Instead of assuming the statistic is Student-t,
+    it is compared against the statistic actually produced by relabelling
+    these observations, which is where a heavy tail and an uneven split stop
+    mattering.
+
+    Studentized rather than a plain difference of means on purpose: permuting
+    the raw difference tests the sharp null that both groups came from one
+    distribution, so unequal variances break it in the same way they break the
+    pooled t-test. Dividing by the Welch standard error keeps it valid under
+    unequal variances (Janssen, 1997).
+
+    Parameters
+    ----------
+    control : pd.Series
+        Control-group observations. Null values are dropped before testing.
+    treatment : pd.Series
+        Treatment-group observations. Null values are dropped before testing.
+    n_permutations : int, default 10_000
+        Relabellings to draw. Must be positive.
+    random_state : int, default 0
+        Seed for the random number generator, for reproducibility.
+
+    Returns
+    -------
+    TestResult
+        `method` ("studentized_permutation"), the observed Welch `statistic`,
+        the permutation `p_value`, and per-group sample sizes.
+
+    Raises
+    ------
+    TypeError
+        If `control`/`treatment` is not a pandas Series, or
+        `n_permutations`/`random_state` is not an int.
+    ValueError
+        If either group has fewer than two non-null observations, or
+        `n_permutations` is not positive.
+    """
+    _check_series("control", control)
+    _check_series("treatment", treatment)
+    for name, value in (("n_permutations", n_permutations), ("random_state", random_state)):
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise TypeError(f"{name} must be an int, got {type(value).__name__}")
+    if n_permutations <= 0:
+        raise ValueError("n_permutations must be positive")
+
+    control_arr = control.dropna().to_numpy(dtype=float)
+    treatment_arr = treatment.dropna().to_numpy(dtype=float)
+    for name, arr in (("control", control_arr), ("treatment", treatment_arr)):
+        if len(arr) < 2:
+            raise ValueError(f"{name} needs at least 2 non-null observations, got {len(arr)}")
+
+    n_control, n_treatment = len(control_arr), len(treatment_arr)
+    observed, _ = _permute.welch_from_moments(
+        np.array([control_arr.sum()]),
+        np.array([(control_arr**2).sum()]),
+        n_control,
+        np.array([treatment_arr.sum()]),
+        np.array([(treatment_arr**2).sum()]),
+        n_treatment,
+    )
+    observed = float(observed[0])
+
+    rng = np.random.default_rng(random_state)
+    pooled = np.concatenate([control_arr, treatment_arr])
+    permuted, _ = _permute.permuted_welch(pooled, n_control, n_permutations, rng)
+
+    # The observed labelling is one of the permutations, so it is counted on
+    # both sides: without it a p-value of exactly 0 is reportable, and no
+    # finite number of relabellings can justify that.
+    extreme = int((np.abs(permuted) >= abs(observed)).sum())
+    p_value = (extreme + 1) / (n_permutations + 1)
+
+    return TestResult(
+        method="studentized_permutation",
+        statistic=observed,
+        p_value=float(p_value),
+        n_control=n_control,
+        n_treatment=n_treatment,
     )
