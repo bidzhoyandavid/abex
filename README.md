@@ -17,7 +17,7 @@ locally before they're accepted.
 
 Implemented: `data/`, `design/`, `stats/frequentist.py`, `stats/bootstrap.py`,
 `stats/multiple_testing.py`, `stats/ratio.py`, `analysis/effect_size.py`,
-`analysis/guardrails.py`, `report.py`, `selector/` (wired only to the
+`analysis/guardrails.py`, `analysis/segments.py`, `report.py`, `selector/` (wired only to the
 implemented stats functions above).
 
 `stats/ratio.py` linearizes ratio metrics (revenue/user, CTR with repeated
@@ -27,4 +27,4 @@ test implementation needed.
 
 Stubbed (raise `NotImplementedError`, not wired into the selector registry):
 `stats/bayesian.py`, `stats/sequential.py`, `stats/cuped.py`,
-`analysis/segments.py`, `analysis/novelty.py`, `viz/*`.
+`analysis/novelty.py`, `viz/*`.
